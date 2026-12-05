@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { withBasePath } from '@/utils/base-path';
 import { cn } from '@/utils/cn';
 import {
   CanvasToHostMessage,
@@ -67,7 +68,7 @@ export function HostFrame({ profile }: { profile: HostProfile }) {
     return () => window.removeEventListener('message', onMessage);
   }, [record, send, profile.hostName, theme]);
 
-  const src = `/canvas?app=${profile.appId}&user=${userId}&embed=1`;
+  const src = withBasePath(`/canvas?app=${profile.appId}&user=${userId}&embed=1`);
 
   return (
     <div className="flex h-screen bg-[#f4f5f7] text-[#1f2933]">

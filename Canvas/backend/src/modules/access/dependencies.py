@@ -22,7 +22,7 @@ def get_access_service(
 
 
 def require_origin(request: Request) -> None:
-    if request.headers.get("origin") != get_settings().frontend_url.rstrip("/"):
+    if request.headers.get("origin") != get_settings().frontend_origin:
         raise ForbiddenError("Open the application to make this change.", "ORIGIN_REQUIRED")
 
 

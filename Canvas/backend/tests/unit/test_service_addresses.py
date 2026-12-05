@@ -1,7 +1,10 @@
 import pytest
 from pydantic import ValidationError
+from starlette.requests import Request
 
 from src.core.config import BACKEND_ROOT, Settings, get_settings
+from src.core.exceptions import ForbiddenError
+from src.modules.access.dependencies import require_origin
 from src.modules.access.schemas import ServiceInput
 
 
@@ -53,3 +56,14 @@ def test_production_rejects_local_http_including_shorthand(monkeypatch):
 def test_backend_environment_file_does_not_depend_on_launch_directory(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     assert Settings.model_config["env_file"] == BACKEND_ROOT / ".env"
+
+
+def _request_from(origin: str) -> Request:
+    return Request({"type": "http", "headers": [(b"origin", origin.encode())]})
+
+
+def test_origin_check_accepts_the_host_of_a_ui_served_under_a_path(monkeypatch):
+    monkeypatch.setattr(get_settings(), "frontend_url", "https://portal.example/auth")
+    require_origin(_request_from("https://portal.example"))
+    with pytest.raises(ForbiddenError):
+        require_origin(_request_from("https://evil.example"))

@@ -33,6 +33,7 @@ import { CanvasResponse, CanvasSummary } from '@/types/api.types';
 
 import { SetupGuide } from './SetupGuide';
 import { SessionsPanel } from '../SessionsPanel/SessionsPanel';
+import { SignInScreen } from '../SignInScreen/SignInScreen';
 import './access.css';
 
 const TABS = [
@@ -304,6 +305,15 @@ export function AccessPortal() {
           enabled: true,
         }),
       'Service registered. Connect its backend before using it as a protected app.',
+    );
+  }
+
+  if (!loading && !identity && config?.mode === 'entra') {
+    return (
+      <SignInScreen
+        authError={params.get('authError')}
+        onSignIn={() => authService.login(returnTo)}
+      />
     );
   }
 

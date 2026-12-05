@@ -11,6 +11,9 @@ class IdentityModel(Base):
     display_name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str] = mapped_column(String(320))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # "hrm" rows are imported from the HRM directory; "local" rows are created at sign-in.
+    source: Mapped[str] = mapped_column(String(20), default="local", server_default="local")
+    synced_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class SessionModel(Base):

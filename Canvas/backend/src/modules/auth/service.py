@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from jose import JWTError, jwt
 
 from src.core.config import get_settings
-from src.core.exceptions import NotFoundError, UnauthorizedError
+from src.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from src.core.logging import logger
 from src.modules.access.service import AccessService
 
@@ -52,7 +52,7 @@ def session_response(raw: str, continue_to: str = "") -> RedirectResponse:
         max_age=settings.session_hours * 3600,
         path="/api/v1",
     )
-    response.delete_cookie(STATE_COOKIE, path="/api/v1/auth")
+    response.delete_cookie(STATE_COOKIE, path=settings.oauth_state_cookie_path)
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -108,7 +108,7 @@ class MicrosoftAuthService:
             secure=not settings.is_development,
             samesite="lax",
             max_age=600,
-            path="/api/v1/auth",
+            path=settings.oauth_state_cookie_path,
         )
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -142,16 +142,24 @@ class MicrosoftAuthService:
             response = RedirectResponse(
                 f"{settings.frontend_url}/access?authError=1", status_code=303
             )
-            response.delete_cookie(STATE_COOKIE, path="/api/v1/auth")
+            response.delete_cookie(STATE_COOKIE, path=settings.oauth_state_cookie_path)
             return response
         if old_session:
             await self.access.logout(old_session)
-        raw = await self.access.start_session(
-            user_id,
-            str(claims.get("name", "Microsoft user")),
-            str(claims.get("preferred_username", claims.get("email", ""))),
-            user_agent,
-        )
+        try:
+            raw = await self.access.start_session(
+                user_id,
+                str(claims.get("name", "Microsoft user")),
+                str(claims.get("preferred_username", claims.get("email", ""))),
+                user_agent,
+            )
+        except ForbiddenError:
+            logger.warning("auth.account_refused", user_id=user_id)
+            response = RedirectResponse(
+                f"{settings.frontend_url}/access?authError=account", status_code=303
+            )
+            response.delete_cookie(STATE_COOKIE, path=settings.oauth_state_cookie_path)
+            return response
         return session_response(raw, str(pending.get("continue", "")))
 
     async def exchange_and_validate(self, code: str, verifier: str, nonce: str) -> dict[str, Any]:
