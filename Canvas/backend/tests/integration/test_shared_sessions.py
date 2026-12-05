@@ -177,3 +177,73 @@ def test_wrong_pkce_does_not_consume_code_and_signed_out_launch_returns_to_hub(c
     assert client.post("/api/v1/auth/launch-code-exchanges", json=body).status_code == 401
     body["verifier"] = verifier
     assert client.post("/api/v1/auth/launch-code-exchanges", json=body).status_code == 200
+
+
+def launch_and_exchange(client: TestClient, service_id: str) -> dict:
+    verifier = secrets.token_urlsafe(48)
+    response = client.get(
+        f"/api/v1/auth/launch/{service_id}",
+        params={"challenge": pkce_challenge(verifier), "state": secrets.token_urlsafe(32)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303, response.text
+    code = parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
+    ticket = {"code": code, "verifier": verifier, "serviceId": service_id}
+    exchanged = client.post("/api/v1/auth/launch-code-exchanges", json=ticket)
+    assert exchanged.status_code == 200, exchanged.text
+    body: dict = exchanged.json()
+    return body
+
+
+def test_default_role_admits_accounts_without_membership_and_names_them(client):
+    login(client)
+    service = {
+        "name": "Portal",
+        "launchUrl": "https://portal.example.test",
+        "defaultRole": "viewer",
+    }
+    saved = client.put("/api/v1/access/services/portal-test", headers=ORIGIN, json=service)
+    assert saved.status_code == 200 and saved.json()["defaultRole"] == "viewer"
+    body = launch_and_exchange(client, "portal-test")
+    identity = body["identity"]
+    assert identity["role"] == "viewer"
+    assert identity["displayName"] == "Demo Administrator" and "email" in identity
+    assert identity["platformAdmin"] is True
+    headers = {"Authorization": f"Bearer {body['appSession']}"}
+    assert client.get("/api/v1/auth/linked-sessions/portal-test", headers=headers).json()[
+        "role"
+    ] == "viewer"
+
+    service["defaultRole"] = None
+    client.put("/api/v1/access/services/portal-test", headers=ORIGIN, json=service)
+    revoked = client.get("/api/v1/auth/linked-sessions/portal-test", headers=headers)
+    assert revoked.status_code == 403
+
+
+def test_membership_role_wins_over_default_role(client):
+    login(client)
+    client.put(
+        "/api/v1/access/services/portal-admin-test",
+        headers=ORIGIN,
+        json={
+            "name": "Portal",
+            "launchUrl": "https://portal.example.test",
+            "defaultRole": "viewer",
+        },
+    )
+    granted = client.put(
+        "/api/v1/access/services/portal-admin-test/members/demo.admin",
+        headers=ORIGIN,
+        json={"role": "service_admin"},
+    )
+    assert granted.status_code == 200
+    assert launch_and_exchange(client, "portal-admin-test")["identity"]["role"] == "service_admin"
+
+
+def test_saving_a_service_without_default_role_keeps_it(client):
+    login(client)
+    body = {"name": "Portal", "launchUrl": "https://portal.example.test", "defaultRole": "viewer"}
+    client.put("/api/v1/access/services/portal-keep", headers=ORIGIN, json=body)
+    body.pop("defaultRole")
+    saved = client.put("/api/v1/access/services/portal-keep", headers=ORIGIN, json=body)
+    assert saved.status_code == 200 and saved.json()["defaultRole"] == "viewer"

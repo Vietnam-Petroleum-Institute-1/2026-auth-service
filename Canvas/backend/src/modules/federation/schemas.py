@@ -13,6 +13,9 @@ class CodeExchange(ApiModel):
 class LinkedIdentity(ServiceSessionState):
     tenant_id: str | None = None
     auth_mode: str
+    display_name: str = ""
+    email: str = ""
+    platform_admin: bool = False
 
 
 class CodeExchangeResponse(ApiModel):

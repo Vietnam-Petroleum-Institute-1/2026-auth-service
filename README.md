@@ -158,6 +158,23 @@ sudo -u postgres psql -d vpi_hr -At -v tenant=<tenant-id> -f scripts/hrm_directo
 Lệnh in số tài khoản thêm, cập nhật và bị tắt, không in tên hay email. Tài khoản không còn trong HRM bị tắt
 và mất quyền đăng nhập ở lần nhập sau. Quyền quản trị nền tảng vẫn đặt bằng `PLATFORM_ADMIN_OIDS`.
 
+### App liên kết dùng chung đăng nhập
+
+Mỗi app liên kết là một service. Service có `defaultRole` (ví dụ `viewer`) cho mọi tài khoản đang bật vào
+được mà không cần gán từng người; vai trò gán riêng cho một người vẫn được ưu tiên. Để trống `defaultRole`
+thì service chỉ dành cho người được gán. Phiên của app liên kết (`linked-sessions`) trả kèm `displayName`,
+`email`, `role` và `platformAdmin`.
+
+Tạo hoặc sửa service từ `Canvas/backend` trên máy chủ:
+
+```bash
+.venv/bin/python scripts/register_service.py vpinsights "VPInsights" https://<tên miền app> --default-role viewer
+```
+
+Sau khi đăng nhập, auth-service trả người dùng về `<origin của launchUrl>/api/auth/shared/callback`, nên
+mỗi app cần một origin riêng. Bản chạy trên máy lập trình viên (`http://localhost:<cổng>`) chỉ được nhận
+khi thêm `--allow-local`.
+
 ## 5. Database và phiên
 
 | File trong `Canvas/backend/data/` | Nội dung |

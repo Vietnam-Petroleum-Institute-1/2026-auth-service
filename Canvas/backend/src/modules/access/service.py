@@ -91,16 +91,21 @@ class AccessService:
                 "Platform administrator access is required.", "PLATFORM_ADMIN_REQUIRED"
             )
 
-    async def service_context(self, user: IdentityModel, service_id: str) -> AppContext:
+    async def service_role(self, user: IdentityModel, service_id: str) -> str:
         service = await self.repository.service(service_id)
         member = await self.repository.membership(service_id, user.id)
-        if not service or not service.enabled or not member:
+        role = member.role if member else (service.default_role if service else None)
+        if not service or not service.enabled or not role:
             raise ForbiddenError("You do not have access to this service.", "SERVICE_FORBIDDEN")
+        return role
+
+    async def service_context(self, user: IdentityModel, service_id: str) -> AppContext:
+        role = await self.service_role(user, service_id)
         return AppContext(
             app_id=service_id,
             user_id=user.id,
             display_name=user.display_name,
-            role="viewer" if member.role == "viewer" else "analyst",
+            role="viewer" if role == "viewer" else "analyst",
         )
 
     async def context_token(
@@ -151,6 +156,7 @@ class AccessService:
                     name=service.name,
                     launch_url=service.launch_url,
                     enabled=service.enabled,
+                    default_role=service.default_role,
                     role=member.role if member else None,
                     can_manage=admin or bool(member and member.role == "service_admin"),
                     supports_documents=self._registry.is_registered(service.id),
@@ -164,11 +170,15 @@ class AccessService:
         if model is None:
             model = ServiceModel(id=service_id)
         model.name, model.launch_url, model.enabled = body.name, body.launch_url, body.enabled
+        # The admin UI does not send defaultRole yet; leaving it out must not reset it.
+        if "default_role" in body.model_fields_set:
+            model.default_role = body.default_role
         await self.repository.save(model, actor, "service.saved", service_id, str(body.enabled))
         member = await self.repository.membership(service_id, actor)
         return ServiceResponse(
             service_id=service_id,
-            **body.model_dump(),
+            **body.model_dump(exclude={"default_role"}),
+            default_role=model.default_role,
             role=member.role if member else None,
             can_manage=True,
             supports_documents=self._registry.is_registered(service_id),

@@ -23,6 +23,7 @@ class ServiceInput(ApiModel):
     name: str = Field(min_length=1, max_length=120)
     launch_url: str = Field(max_length=500)
     enabled: bool = True
+    default_role: ServiceRole | None = None
 
     @field_validator("launch_url")
     @classmethod

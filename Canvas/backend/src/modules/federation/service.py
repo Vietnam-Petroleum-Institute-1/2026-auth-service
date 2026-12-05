@@ -102,15 +102,17 @@ class FederationService:
         user = await self._access.repository.identity(session.user_id)
         if user is None or not user.enabled:
             raise UnauthorizedError("The account is unavailable.", "ACCOUNT_DISABLED")
-        await self._access.service_context(user, service_id)
+        role = await self._access.service_role(user, service_id)
         if activity:
             await self._access.sessions.touch_service(hashed, service_id)
-        member = await self._access.repository.membership(service_id, user.id)
         settings = get_settings()
         return LinkedIdentity(
             **self._access.sessions.describe_state(session).model_dump(),
             service_id=service_id,
-            role=member.role if member else "viewer",
+            role=role,
             tenant_id=settings.entra_tenant_id if settings.auth_mode == "entra" else None,
             auth_mode=settings.auth_mode,
+            display_name=user.display_name,
+            email=user.email,
+            platform_admin=self._access.is_platform_admin(user.id),
         )
