@@ -46,6 +46,8 @@ class ServiceModel(Base):
     name: Mapped[str] = mapped_column(String(120))
     launch_url: Mapped[str] = mapped_column(String(500))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Role for enabled accounts with no membership row; NULL keeps the service invite-only.
+    default_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
 class MembershipModel(Base):

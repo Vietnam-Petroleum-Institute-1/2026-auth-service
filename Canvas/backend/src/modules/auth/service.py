@@ -37,12 +37,11 @@ def safe_continuation(value: str) -> str:
 
 def session_response(raw: str, continue_to: str = "") -> RedirectResponse:
     settings = get_settings()
-    suffix = (
-        f"?{urlencode({'returnTo': safe_continuation(continue_to)})}"
-        if safe_continuation(continue_to)
-        else ""
-    )
-    response = RedirectResponse(f"{settings.frontend_url}/access{suffix}", status_code=303)
+    # A sign-in started by a linked app goes straight back to its launch step
+    # (same backend, so a relative path) instead of waiting on the access page:
+    # the app's own sign-in state only lives a few minutes.
+    target = safe_continuation(continue_to) or f"{settings.frontend_url}/access"
+    response = RedirectResponse(target, status_code=303)
     response.set_cookie(
         SESSION_COOKIE,
         raw,

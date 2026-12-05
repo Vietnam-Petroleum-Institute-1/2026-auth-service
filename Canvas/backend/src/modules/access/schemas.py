@@ -19,11 +19,14 @@ class AuthConfig(ApiModel):
     login_url: str
 
 
-class ServiceInput(ApiModel):
+class _ServiceFields(ApiModel):
     name: str = Field(min_length=1, max_length=120)
     launch_url: str = Field(max_length=500)
     enabled: bool = True
+    default_role: ServiceRole | None = None
 
+
+class ServiceInput(_ServiceFields):
     @field_validator("launch_url")
     @classmethod
     def safe_url(cls, value: str) -> str:
@@ -59,7 +62,10 @@ class ServiceInput(ApiModel):
         raise ValueError("Use /path, an HTTPS address, or a localhost address in development.")
 
 
-class ServiceResponse(ServiceInput):
+# Describes a stored service without re-running the input rules: a service
+# registered for local development (http://localhost) must still list in
+# production instead of failing the whole page.
+class ServiceResponse(_ServiceFields):
     service_id: str
     role: ServiceRole | None = None
     can_manage: bool = False
