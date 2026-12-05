@@ -144,6 +144,20 @@ Demo không kiểm chứng tenant, MFA hoặc consent thật. Cấu hình triể
 HTTPS, origin/callback đúng domain và `ENVIRONMENT` phù hợp; không dùng demo làm đăng nhập
 production. Chỉ đăng ký một URL service không tự bảo vệ backend của app con.
 
+### Người dùng lấy từ HRM
+
+Đặt `REQUIRE_DIRECTORY_ACCOUNT=true` để chỉ tài khoản có trong HRM, đang bật và `access_status = ACTIVE`
+mới đăng nhập được. Danh sách được nhập một chiều, chỉ đọc từ CSDL HRM; lệnh chạy tại `Canvas/backend`
+trên máy có CSDL HRM:
+
+```bash
+sudo -u postgres psql -d vpi_hr -At -v tenant=<tenant-id> -f scripts/hrm_directory_accounts.sql \
+  | .venv/bin/python scripts/import_directory_accounts.py
+```
+
+Lệnh in số tài khoản thêm, cập nhật và bị tắt, không in tên hay email. Tài khoản không còn trong HRM bị tắt
+và mất quyền đăng nhập ở lần nhập sau. Quyền quản trị nền tảng vẫn đặt bằng `PLATFORM_ADMIN_OIDS`.
+
 ## 5. Database và phiên
 
 | File trong `Canvas/backend/data/` | Nội dung |

@@ -62,6 +62,8 @@ class AccessService:
 
     async def start_session(self, user_id: str, name: str, email: str, user_agent: str = "") -> str:
         user = await self.repository.identity(user_id)
+        if get_settings().require_directory_account and (user is None or user.source != "hrm"):
+            raise ForbiddenError("Your account has no access yet.", "ACCOUNT_NOT_PROVISIONED")
         if user is None:
             user = IdentityModel(
                 id=user_id, display_name=name[:200], email=email[:320], enabled=True

@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     entra_redirect_uri: str = "http://localhost:8000/api/v1/auth/callback"
     frontend_url: str = "http://localhost:3000"
     platform_admin_oids: str = ""
+    # Only identities imported from the HRM directory, and still enabled there, may sign in.
+    require_directory_account: bool = False
     session_hours: int = 8
     session_idle_minutes: int = 30
 
