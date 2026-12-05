@@ -1,8 +1,10 @@
 """The ONE place that reads environment variables — see AGENTS.md "Security Rules"."""
 
+import posixpath
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -72,6 +74,17 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def frontend_origin(self) -> str:
+        """Browsers send only scheme and host in Origin, even when the UI lives under a path."""
+        parts = urlsplit(self.frontend_url)
+        return f"{parts.scheme}://{parts.netloc}"
+
+    @property
+    def oauth_state_cookie_path(self) -> str:
+        """A proxy may serve the callback on another path; the state cookie must still reach it."""
+        return posixpath.dirname(urlsplit(self.entra_redirect_uri).path) or "/"
 
     @property
     def is_development(self) -> bool:

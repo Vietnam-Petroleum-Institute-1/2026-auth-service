@@ -134,6 +134,12 @@ backend sau khi sửa cấu hình và kiểm tra bằng:
 .venv/Scripts/python.exe scripts/check_entra_config.py
 ```
 
+Khi giao diện chạy dưới một đường dẫn con (ví dụ `https://dlcns.vn/auth`), đặt
+`NEXT_PUBLIC_BASE_PATH=/auth` trong `Canvas/frontend/.env.local` rồi build lại frontend, và đặt
+`FRONTEND_URL=https://dlcns.vn/auth`. `CORS_ORIGINS` chỉ ghi origin (`https://dlcns.vn`). Nếu proxy
+phục vụ callback ở đường dẫn khác (ví dụ `/api/auth/callback`), đặt `ENTRA_REDIRECT_URI` đúng địa chỉ
+đó; cookie trạng thái đăng nhập tự theo thư mục của callback.
+
 Demo không kiểm chứng tenant, MFA hoặc consent thật. Cấu hình triển khai ngoài local cần
 HTTPS, origin/callback đúng domain và `ENVIRONMENT` phù hợp; không dùng demo làm đăng nhập
 production. Chỉ đăng ký một URL service không tự bảo vệ backend của app con.

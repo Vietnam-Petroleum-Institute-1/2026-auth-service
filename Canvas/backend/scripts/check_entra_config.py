@@ -36,8 +36,8 @@ def main() -> int:
     if callback.path != "/api/v1/auth/callback" or callback.query or callback.fragment:
         print("NOT READY: Use the backend callback path /api/v1/auth/callback.")
         return 1
-    if settings.frontend_url.rstrip("/") not in settings.cors_origin_list:
-        print("NOT READY: Include FRONTEND_URL in CORS_ORIGINS.")
+    if settings.frontend_origin not in settings.cors_origin_list:
+        print("NOT READY: Include the origin of FRONTEND_URL in CORS_ORIGINS.")
         return 1
     print("READY: Local configuration passed. No server was started and no secrets were printed.")
     print("Next: start the app and sign in with Microsoft to verify tenant, consent and MFA.")

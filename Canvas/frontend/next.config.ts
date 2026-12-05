@@ -6,7 +6,11 @@ const hostOrigins = (process.env.NEXT_PUBLIC_ALLOWED_HOST_ORIGINS ?? 'http://loc
   .filter(Boolean)
   .join(' ');
 
+// Lets the UI share a host with other apps under a path, e.g. /auth next to /hrm.
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
 const nextConfig: NextConfig = {
+  ...(basePath ? { basePath } : {}),
   reactStrictMode: true,
   devIndicators: false,
   async headers() {

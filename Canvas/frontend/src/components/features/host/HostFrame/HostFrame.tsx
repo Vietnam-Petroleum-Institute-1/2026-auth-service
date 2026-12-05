@@ -67,7 +67,8 @@ export function HostFrame({ profile }: { profile: HostProfile }) {
     return () => window.removeEventListener('message', onMessage);
   }, [record, send, profile.hostName, theme]);
 
-  const src = `/canvas?app=${profile.appId}&user=${userId}&embed=1`;
+  // A raw iframe src does not get Next's basePath the way Link does.
+  const src = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/canvas?app=${profile.appId}&user=${userId}&embed=1`;
 
   return (
     <div className="flex h-screen bg-[#f4f5f7] text-[#1f2933]">

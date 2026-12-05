@@ -126,3 +126,15 @@ def test_production_settings_reject_demo_or_incomplete_entra():
         Settings(_env_file=None, environment="production", auth_mode="demo")
     with pytest.raises(ValueError):
         Settings(_env_file=None, auth_mode="entra", entra_tenant_id=TENANT, entra_client_id=CLIENT)
+
+
+def test_state_cookie_keeps_the_versioned_auth_path_by_default(entra):
+    assert "Path=/api/v1/auth" in MicrosoftAuthService(None).login().headers["set-cookie"]
+
+
+def test_state_cookie_follows_a_callback_served_on_another_path(entra, monkeypatch):
+    monkeypatch.setattr(entra, "entra_redirect_uri", "https://portal.example/api/auth/callback")
+    response = MicrosoftAuthService(None).login()
+    query = parse_qs(urlparse(response.headers["location"]).query)
+    assert query["redirect_uri"] == ["https://portal.example/api/auth/callback"]
+    assert "Path=/api/auth;" in response.headers["set-cookie"]
