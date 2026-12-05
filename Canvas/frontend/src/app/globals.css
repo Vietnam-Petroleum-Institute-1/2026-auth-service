@@ -1,0 +1,175 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Tailwind v4 is CSS-first: no tailwind.config.ts. @theme inline maps these
+   CSS variables to utility classes (bg-primary, border-input, ...) that
+   every component in components/common/ is built against. */
+@theme inline {
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 84% 4.9%;
+
+  --primary: 180 76% 24%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 180 76% 24%;
+
+  --radius: 0.5rem;
+}
+
+/* ── AI Analytics Canvas: drafting-sheet identity ─────────────────────────────
+   Teal is always "actual", amber always "plan", red always "missed / error". */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-grid: var(--grid);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-plate: var(--plate);
+  --color-plate-edge: var(--plate-edge);
+  --color-teal: var(--teal);
+  --color-amber: var(--amber);
+  --color-alarm: var(--alarm);
+  --font-display: var(--font-barlow), 'Arial Narrow', sans-serif;
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+:root,
+[data-theme='paper'] {
+  --paper: #eef1f0;
+  --grid: #d5dcda;
+  --ink: #1b2a2f;
+  --ink-muted: #5b6b70;
+  --plate: #fbfcfc;
+  --plate-edge: #c4cecb;
+  --teal: #0f6e6e;
+  --amber: #c98a04;
+  --alarm: #b42318;
+}
+
+[data-theme='blueprint'] {
+  --paper: #0e2a47;
+  --grid: #24507a;
+  --ink: #e8f0f7;
+  --ink-muted: #a3bad0;
+  --plate: #103558;
+  --plate-edge: #3b6d99;
+  --teal: #4fd1c5;
+  --amber: #f6c453;
+  --alarm: #ff8a7a;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.react-flow__node-widget.selected .widget-plate {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.react-flow__resize-control.handle {
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--teal);
+  border-color: var(--plate);
+}
+
+.react-flow__minimap {
+  background: var(--plate);
+  border: 1px solid var(--plate-edge);
+}
+
+.react-flow__controls-button {
+  background: var(--plate);
+  border-bottom-color: var(--plate-edge);
+  fill: var(--ink);
+  color: var(--ink);
+}
+
+.react-flow__controls-button:hover {
+  background: var(--paper);
+}
+
+.react-flow__attribution {
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
