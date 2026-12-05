@@ -7,7 +7,9 @@ describe('SignInScreen', () => {
   it('shows only the full logo and the sign-in button', () => {
     const onSignIn = vi.fn();
     render(<SignInScreen authError={null} onSignIn={onSignIn} />);
-    expect(screen.getByRole('img', { name: 'PetroVietnam – Viện Dầu khí Việt Nam' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'PetroVietnam – Viện Dầu khí Việt Nam' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập tài khoản' }));
     expect(onSignIn).toHaveBeenCalledOnce();
@@ -20,6 +22,8 @@ describe('SignInScreen', () => {
 
   it('falls back to a retry message for any other sign-in failure', () => {
     render(<SignInScreen authError="1" onSignIn={() => undefined} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Đăng nhập chưa hoàn tất. Vui lòng thử lại.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Đăng nhập chưa hoàn tất. Vui lòng thử lại.',
+    );
   });
 });

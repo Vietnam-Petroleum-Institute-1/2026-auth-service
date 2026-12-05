@@ -38,7 +38,10 @@ export function SignInScreen({ authError, onSignIn }: SignInScreenProps) {
           className="size-[180px] object-contain sm:size-[200px]"
         />
         {message && (
-          <p role="alert" className="w-full rounded-xl bg-red-50 px-4 py-3 text-center text-sm text-red-800">
+          <p
+            role="alert"
+            className="w-full rounded-xl bg-red-50 px-4 py-3 text-center text-sm text-red-800"
+          >
             {message}
           </p>
         )}

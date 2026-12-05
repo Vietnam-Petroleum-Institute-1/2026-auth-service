@@ -309,7 +309,12 @@ export function AccessPortal() {
   }
 
   if (!loading && !identity && config?.mode === 'entra') {
-    return <SignInScreen authError={params.get('authError')} onSignIn={() => authService.login(returnTo)} />;
+    return (
+      <SignInScreen
+        authError={params.get('authError')}
+        onSignIn={() => authService.login(returnTo)}
+      />
+    );
   }
 
   return (
