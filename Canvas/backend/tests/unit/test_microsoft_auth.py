@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from jose import JWTError, jwk, jwt
 
 from src.core.config import Settings, get_settings
-from src.modules.auth.service import MicrosoftAuthService
+from src.modules.auth.service import MicrosoftAuthService, session_response
 
 TENANT = "11111111-1111-4111-8111-111111111111"
 CLIENT = "22222222-2222-4222-8222-222222222222"
@@ -138,3 +138,20 @@ def test_state_cookie_follows_a_callback_served_on_another_path(entra, monkeypat
     query = parse_qs(urlparse(response.headers["location"]).query)
     assert query["redirect_uri"] == ["https://portal.example/api/auth/callback"]
     assert "Path=/api/auth;" in response.headers["set-cookie"]
+
+
+def test_sign_in_for_a_linked_app_goes_straight_back_to_its_launch():
+    launch = "/api/v1/auth/launch/vpinsights-local?challenge=c&state=s"
+    response = session_response("raw-session", launch)
+    assert response.status_code == 303
+    assert response.headers["location"] == launch
+    assert "canvas_session=raw-session" in response.headers["set-cookie"]
+
+
+@pytest.mark.parametrize(
+    "continue_to",
+    ["", "https://evil.example/api/v1/auth/launch/x?a=1", "//evil.example/x", "/access/other"],
+)
+def test_sign_in_without_a_safe_continuation_lands_on_the_access_page(continue_to):
+    response = session_response("raw-session", continue_to)
+    assert response.headers["location"] == f"{get_settings().frontend_url}/access"
