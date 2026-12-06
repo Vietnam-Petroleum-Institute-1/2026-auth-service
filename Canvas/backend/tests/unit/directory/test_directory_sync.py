@@ -76,6 +76,7 @@ def test_the_export_is_read_only_psql_for_one_tenant() -> None:
     assert command[:5] == ["sudo", "-n", "-u", "postgres", "psql"]
     assert "tenant=00000000-0000-4000-8000-0000000000aa" in command
     assert "ON_ERROR_STOP=1" in command
+    assert command[-2:] == ["-f", "-"]  # stdin: postgres cannot read files in the app home
     with pytest.raises(ValueError):
         export_command("vpi_hr", "")
 
@@ -85,6 +86,11 @@ def test_a_failing_export_command_raises_without_quoting_its_output() -> None:
         run_export(["sh", "-c", "echo secret-detail >&2; exit 3"])
     assert "secret-detail" not in str(failure.value)
     assert run_export(["sh", "-c", "printf '[]'"]) == b"[]"
+
+
+def test_the_export_query_is_sent_on_stdin() -> None:
+    assert run_export(["cat"], query=b"select 1;") == b"select 1;"
+    assert b"tenant" in run_export(["cat"])  # the default is the bundled export query
 
 
 def test_each_outcome_is_one_json_line_of_counts(tmp_path: Path) -> None:

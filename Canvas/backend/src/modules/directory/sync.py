@@ -29,17 +29,24 @@ Importer = Callable[[list[DirectoryAccount]], Awaitable[ImportResult]]
 
 
 def export_command(database: str, tenant: str) -> list[str]:
-    """The read-only HRM export, run as the local postgres user (peer authentication)."""
+    """The read-only HRM export, run as the local postgres user (peer authentication).
+
+    The query arrives on stdin: the postgres user cannot read files under the app user's home.
+    """
     UUID(tenant)  # an empty or malformed tenant would export nobody
     return [
         "sudo", "-n", "-u", "postgres", "psql", "-X", "-q", "-d", database, "-At",
-        "-v", "ON_ERROR_STOP=1", "-v", f"tenant={tenant}", "-f", str(EXPORT_SQL),
+        "-v", "ON_ERROR_STOP=1", "-v", f"tenant={tenant}", "-f", "-",
     ]  # fmt: skip
 
 
-def run_export(command: list[str]) -> bytes:
+def run_export(command: list[str], query: bytes | None = None) -> bytes:
     completed = subprocess.run(
-        command, capture_output=True, check=False, timeout=EXPORT_TIMEOUT_SECONDS
+        command,
+        input=EXPORT_SQL.read_bytes() if query is None else query,
+        capture_output=True,
+        check=False,
+        timeout=EXPORT_TIMEOUT_SECONDS,
     )
     if completed.returncode != 0:
         # stderr may quote the query or the database; keep it out of the log.
