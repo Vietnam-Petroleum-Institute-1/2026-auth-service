@@ -9,6 +9,7 @@ python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 python-multipart==0.0.32
 structlog==24.4.0
+psycopg[binary]==3.3.9
 
 # dev / test / lint — pin loosely on patch, tight on minor
 ruff==0.16.3

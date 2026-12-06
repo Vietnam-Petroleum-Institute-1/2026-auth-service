@@ -8,8 +8,13 @@ from src.modules.federation.service import pkce_challenge
 from tests.integration.test_access_management import ORIGIN, context, login
 
 
-def linked(client: TestClient, service_id: str = "hrm-test") -> tuple[str, dict]:
-    body = {"name": "Linked app", "launchUrl": "https://linked.example.test", "enabled": True}
+def linked(
+    client: TestClient,
+    service_id: str = "hrm-test",
+    launch_url: str = "https://linked.example.test",
+    callback_path: str = "/api/auth/shared/callback",
+) -> tuple[str, dict]:
+    body = {"name": "Linked app", "launchUrl": launch_url, "enabled": True}
     assert (
         client.put(f"/api/v1/access/services/{service_id}", headers=ORIGIN, json=body).status_code
         == 200
@@ -32,7 +37,7 @@ def linked(client: TestClient, service_id: str = "hrm-test") -> tuple[str, dict]
     assert response.status_code == 303
     target = urlsplit(response.headers["location"])
     assert target.scheme == "https" and target.netloc == "linked.example.test"
-    assert target.path == "/api/auth/shared/callback"
+    assert target.path == callback_path
     query = parse_qs(target.query)
     assert query["state"] == [state]
     ticket = {"code": query["code"][0], "verifier": verifier, "serviceId": service_id}
@@ -247,3 +252,8 @@ def test_saving_a_service_without_default_role_keeps_it(client):
     body.pop("defaultRole")
     saved = client.put("/api/v1/access/services/portal-keep", headers=ORIGIN, json=body)
     assert saved.status_code == 200 and saved.json()["defaultRole"] == "viewer"
+
+
+def test_an_app_served_below_a_path_gets_its_code_under_that_path(client):
+    login(client)
+    linked(client, "hrm-path", "https://linked.example.test/hrm/", "/hrm/api/auth/shared/callback")

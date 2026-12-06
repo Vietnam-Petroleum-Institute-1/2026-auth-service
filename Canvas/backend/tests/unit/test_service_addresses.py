@@ -6,6 +6,7 @@ from src.core.config import BACKEND_ROOT, Settings, get_settings
 from src.core.exceptions import ForbiddenError
 from src.modules.access.dependencies import require_origin
 from src.modules.access.schemas import ServiceInput, ServiceResponse
+from src.modules.federation.service import callback_url
 
 
 @pytest.mark.parametrize(
@@ -75,3 +76,18 @@ def test_origin_check_accepts_the_host_of_a_ui_served_under_a_path(monkeypatch):
     require_origin(_request_from("https://portal.example"))
     with pytest.raises(ForbiddenError):
         require_origin(_request_from("https://evil.example"))
+
+
+@pytest.mark.parametrize(
+    ("launch_url", "callback"),
+    [
+        ("https://dlcns.vn", "https://dlcns.vn/api/auth/shared/callback"),
+        ("https://dlcns.vn/", "https://dlcns.vn/api/auth/shared/callback"),
+        ("http://localhost:3000", "http://localhost:3000/api/auth/shared/callback"),
+        ("https://dlcns.vn/hrm", "https://dlcns.vn/hrm/api/auth/shared/callback"),
+        ("https://dlcns.vn/hrm/?tab=1#top", "https://dlcns.vn/hrm/api/auth/shared/callback"),
+        ("https://hrm.dlcns.vn/hrm", "https://hrm.dlcns.vn/hrm/api/auth/shared/callback"),
+    ],
+)
+def test_the_callback_keeps_the_app_path_and_drops_query_and_fragment(launch_url, callback):
+    assert callback_url(launch_url) == callback

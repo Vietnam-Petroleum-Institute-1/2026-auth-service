@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     platform_admin_oids: str = ""
     # Only identities imported from the HRM directory, and still enabled there, may sign in.
     require_directory_account: bool = False
+    # HRM database the directory is copied from (read-only export through local psql).
+    hrm_database: str = "vpi_hr"
+    # Connection used only to LISTEN for HRM account changes; the role needs CONNECT only.
+    hrm_directory_listen_url: str = ""
     session_hours: int = 8
     session_idle_minutes: int = 30
 

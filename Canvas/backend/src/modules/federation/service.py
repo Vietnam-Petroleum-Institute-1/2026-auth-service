@@ -13,6 +13,14 @@ from src.modules.federation.schemas import CodeExchange, CodeExchangeResponse, L
 from src.modules.sessions.service import session_hash
 
 
+def callback_url(launch_url: str) -> str:
+    """Where a linked app receives its code: under the app's own path, so an app served below
+    a path (https://host/hrm) does not collide with another app at the root of the same host."""
+    address = urlsplit(launch_url)
+    prefix = address.path.rstrip("/")
+    return f"{address.scheme}://{address.netloc}{prefix}/api/auth/shared/callback"
+
+
 def pkce_challenge(verifier: str) -> str:
     return (
         base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -50,8 +58,7 @@ class FederationService:
                 expires_at=time.time() + 60,
             )
         )
-        callback = f"{address.scheme}://{address.netloc}/api/auth/shared/callback"
-        return f"{callback}?{urlencode({'code': code, 'state': state})}"
+        return f"{callback_url(service.launch_url)}?{urlencode({'code': code, 'state': state})}"
 
     async def exchange(self, body: CodeExchange) -> CodeExchangeResponse:
         ticket = await self._repository.consume(
