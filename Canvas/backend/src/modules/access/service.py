@@ -17,13 +17,14 @@ class AccessService:
         self.repository = repository
         self.sessions = sessions
 
-    def is_platform_admin(self, user_id: str) -> bool:
+    def platform_admin_ids(self) -> set[str]:
         settings = get_settings()
         if settings.auth_mode == "demo" and settings.is_development:
-            return user_id == "demo.admin"
-        return user_id in {
-            oid.strip() for oid in settings.platform_admin_oids.split(",") if oid.strip()
-        }
+            return {"demo.admin"}
+        return {oid.strip() for oid in settings.platform_admin_oids.split(",") if oid.strip()}
+
+    def is_platform_admin(self, user_id: str) -> bool:
+        return user_id in self.platform_admin_ids()
 
     def describe(self, user: IdentityModel) -> IdentityResponse:
         return IdentityResponse(

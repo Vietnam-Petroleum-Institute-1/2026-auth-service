@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     entra_redirect_uri: str = "http://localhost:8000/api/v1/auth/callback"
     frontend_url: str = "http://localhost:3000"
     platform_admin_oids: str = ""
+    # The portal (VPInsights) whose admins manage the directory and shared sign-in.
+    portal_service_id: str = "vpinsights"
     # Only identities imported from the HRM directory, and still enabled there, may sign in.
     require_directory_account: bool = False
     # HRM database the directory is copied from (read-only export through local psql).

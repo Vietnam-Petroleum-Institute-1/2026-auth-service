@@ -102,8 +102,10 @@ class SessionService:
             idle_expires_at=datetime.fromtimestamp(self.idle_expiry(model), UTC),
         )
 
-    async def revoke(self, user_id: str, public_id: str) -> None:
+    async def revoke(
+        self, user_id: str, public_id: str, actor: str | None = None, reason: str = "user_revoked"
+    ) -> None:
         model = await self._repository.get_public(public_id, user_id, session_provider_key())
         if model is None:
             raise NotFoundError("Session not found.", "SESSION_NOT_FOUND")
-        await self._repository.revoke(model.id, user_id, time.time(), "user_revoked")
+        await self._repository.revoke(model.id, actor or user_id, time.time(), reason)
