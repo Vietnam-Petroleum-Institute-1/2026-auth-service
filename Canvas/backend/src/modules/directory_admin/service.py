@@ -37,6 +37,11 @@ def _when(value: float | None) -> datetime | None:
     return datetime.fromtimestamp(value, UTC) if value is not None else None
 
 
+def _utc(value: datetime) -> datetime:
+    # SQLite hands back the audit timestamp without its zone; it was written in UTC.
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 class DirectoryAdminService:
     """Accounts, portal roles, sessions and shared sign-in, as the portal's admins see them."""
 
@@ -123,7 +128,7 @@ class DirectoryAdminService:
                     action=item.audit.action,
                     value=item.audit.value,
                     actor_name=item.actor_name,
-                    at=item.audit.created_at,
+                    at=_utc(item.audit.created_at),
                 )
                 for item in history
             ],

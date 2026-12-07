@@ -74,6 +74,7 @@ def test_admin_grants_and_removes_the_portal_admin_role(client):
     assert entry["action"] == "portal_role.changed"
     assert entry["value"] == "admin"
     assert entry["actorName"] == "Demo Administrator"
+    assert entry["at"].endswith("Z") or entry["at"].endswith("+00:00")
 
     removed = client.put(url, json={"role": "member"}, headers=admin)
     assert removed.json()["portalRole"] == "member"
