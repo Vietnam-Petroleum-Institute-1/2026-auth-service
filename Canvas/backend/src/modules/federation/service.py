@@ -39,7 +39,7 @@ class FederationService:
             query = urlencode({"challenge": challenge, "state": state})
             pending = f"/api/v1/auth/launch/{service_id}?{query}"
             return f"{get_settings().frontend_url}/access?{urlencode({'returnTo': pending})}"
-        await self._access.service_context(user, service_id)
+        await self._access.service_role(user, service_id)
         service = await self._access.repository.service(service_id)
         if service is None:
             raise NotFoundError("Service not found.", "SERVICE_NOT_FOUND")

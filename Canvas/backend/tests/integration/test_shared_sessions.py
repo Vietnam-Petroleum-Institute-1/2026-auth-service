@@ -5,28 +5,12 @@ from fastapi.testclient import TestClient
 
 from src.main import app
 from src.modules.federation.service import pkce_challenge
-from tests.integration.test_access_management import ORIGIN, context, login
+from tests.integration.support import ORIGIN, login, register_service, set_member
 
 
-def linked(
-    client: TestClient,
-    service_id: str = "hrm-test",
-    launch_url: str = "https://linked.example.test",
-    callback_path: str = "/api/auth/shared/callback",
-) -> tuple[str, dict]:
-    body = {"name": "Linked app", "launchUrl": launch_url, "enabled": True}
-    assert (
-        client.put(f"/api/v1/access/services/{service_id}", headers=ORIGIN, json=body).status_code
-        == 200
-    )
-    assert (
-        client.put(
-            f"/api/v1/access/services/{service_id}/members/demo.admin",
-            headers=ORIGIN,
-            json={"role": "analyst"},
-        ).status_code
-        == 200
-    )
+def launch_and_exchange(
+    client: TestClient, service_id: str, callback: str = "https://linked.example.test"
+) -> dict:
     verifier = secrets.token_urlsafe(48)
     state = secrets.token_urlsafe(32)
     response = client.get(
@@ -34,55 +18,70 @@ def linked(
         params={"challenge": pkce_challenge(verifier), "state": state},
         follow_redirects=False,
     )
-    assert response.status_code == 303
+    assert response.status_code == 303, response.text
     target = urlsplit(response.headers["location"])
-    assert target.scheme == "https" and target.netloc == "linked.example.test"
-    assert target.path == callback_path
+    assert f"{target.scheme}://{target.netloc}{target.path}" == (
+        f"{callback}/api/auth/shared/callback"
+    )
     query = parse_qs(target.query)
     assert query["state"] == [state]
     ticket = {"code": query["code"][0], "verifier": verifier, "serviceId": service_id}
     exchanged = client.post("/api/v1/auth/launch-code-exchanges", json=ticket)
     assert exchanged.status_code == 200, exchanged.text
-    return exchanged.json()["appSession"], ticket
+    body: dict = exchanged.json()
+    body["ticket"] = ticket
+    return body
 
 
-def test_logout_in_one_app_revokes_canvas_tokens_and_other_linked_apps(client):
+def linked(client: TestClient, service_id: str) -> str:
+    register_service(service_id)
+    set_member(service_id, "demo.admin", "analyst")
+    return str(launch_and_exchange(client, service_id)["appSession"])
+
+
+def bearer(app_session: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {app_session}"}
+
+
+def test_logout_in_one_app_ends_the_shared_session_for_every_app(client):
     login(client)
-    ops, sales = context(client), context(client, "sales")
-    proof, _ = linked(client, "hrm-test")
-    other, _ = linked(client, "another-test")
+    proof = linked(client, "hrm-test")
+    other = linked(client, "another-test")
     assert (
         client.post(
-            "/api/v1/auth/linked-sessions/hrm-test/logout",
-            headers={"Authorization": f"Bearer {proof}"},
+            "/api/v1/auth/linked-sessions/hrm-test/logout", headers=bearer(proof)
         ).status_code
         == 204
     )
-    assert client.get("/api/v1/semantic-profile", headers=ops).status_code == 401
-    assert client.get("/api/v1/semantic-profile", headers=sales).status_code == 401
     assert (
-        client.get(
-            "/api/v1/auth/linked-sessions/another-test",
-            headers={"Authorization": f"Bearer {other}"},
-        ).status_code
+        client.get("/api/v1/auth/linked-sessions/another-test", headers=bearer(other)).status_code
         == 401
     )
-    assert client.get("/api/v1/auth/session-state").status_code == 401
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_signing_out_of_the_hub_ends_linked_app_sessions(client):
+    login(client)
+    proof = linked(client, "hrm-test")
+    assert client.post("/api/v1/auth/logout", headers=ORIGIN).status_code == 204
+    assert (
+        client.get("/api/v1/auth/linked-sessions/hrm-test", headers=bearer(proof)).status_code
+        == 401
+    )
 
 
 def test_code_is_one_use_and_app_session_is_bound_to_one_service(client):
     login(client)
-    proof, ticket = linked(client)
-    assert client.post("/api/v1/auth/launch-code-exchanges", json=ticket).status_code == 401
+    register_service("hrm-test")
+    set_member("hrm-test", "demo.admin", "analyst")
+    body = launch_and_exchange(client, "hrm-test")
+    proof = body["appSession"]
+    assert client.post("/api/v1/auth/launch-code-exchanges", json=body["ticket"]).status_code == 401
     assert (
-        client.get(
-            "/api/v1/auth/linked-sessions/sales", headers={"Authorization": f"Bearer {proof}"}
-        ).status_code
-        == 401
+        client.get("/api/v1/auth/linked-sessions/sales", headers=bearer(proof)).status_code == 401
     )
     response = client.get(
-        "/api/v1/auth/linked-sessions/hrm-test?activity=false",
-        headers={"Authorization": f"Bearer {proof}"},
+        "/api/v1/auth/linked-sessions/hrm-test?activity=false", headers=bearer(proof)
     )
     assert response.status_code == 200 and response.json()["userId"] == "demo.admin"
     assert "appSession" not in response.json()
@@ -90,65 +89,44 @@ def test_code_is_one_use_and_app_session_is_bound_to_one_service(client):
 
 def test_losing_service_access_does_not_prevent_global_logout(client):
     login(client)
-    token = context(client)
-    proof, _ = linked(client)
-    assert client.delete(
-        "/api/v1/access/services/hrm-test/members/demo.admin", headers=ORIGIN
-    ).status_code == 204
-    headers = {"Authorization": f"Bearer {proof}"}
-    assert client.get("/api/v1/auth/linked-sessions/hrm-test", headers=headers).status_code == 403
-    assert client.post(
-        "/api/v1/auth/linked-sessions/hrm-test/logout", headers=headers
-    ).status_code == 204
-    assert client.get("/api/v1/semantic-profile", headers=token).status_code == 401
+    proof = linked(client, "hrm-test")
+    set_member("hrm-test", "demo.admin", None)
+    assert (
+        client.get("/api/v1/auth/linked-sessions/hrm-test", headers=bearer(proof)).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/linked-sessions/hrm-test/logout", headers=bearer(proof)
+        ).status_code
+        == 204
+    )
+    assert client.get("/api/v1/auth/me").status_code == 401
 
 
-def test_revoke_other_device_and_logout_all_preserve_user_memberships(client):
+def test_a_disabled_service_refuses_its_sessions(client):
+    login(client)
+    proof = linked(client, "hrm-disabled")
+    register_service("hrm-disabled", enabled=False)
+    assert (
+        client.get("/api/v1/auth/linked-sessions/hrm-disabled", headers=bearer(proof)).status_code
+        == 403
+    )
+
+
+def test_sessions_on_another_device_are_independent(client):
     with TestClient(app) as second:
         login(client)
         login(second)
-        second_token = context(second)
-        second_id = second.get("/api/v1/auth/session-state").json()["sessionId"]
+        proof = linked(second, "hrm-test")
+        assert client.post("/api/v1/auth/logout", headers=ORIGIN).status_code == 204
         assert (
-            client.delete(f"/api/v1/auth/sessions/{second_id}", headers=ORIGIN).status_code == 204
+            second.get("/api/v1/auth/linked-sessions/hrm-test", headers=bearer(proof)).status_code
+            == 200
         )
-        assert second.get("/api/v1/semantic-profile", headers=second_token).status_code == 401
-        assert client.get("/api/v1/auth/me").status_code == 200
-        login(second)
-        second_token = context(second)
-        assert client.post("/api/v1/auth/logout-all", headers=ORIGIN).status_code == 204
-        assert second.get("/api/v1/semantic-profile", headers=second_token).status_code == 401
-        login(client)
-        assert context(client)
 
 
-def test_sessions_do_not_expose_credentials_and_other_users_cannot_revoke_them(client):
-    login(client)
-    context(client)
-    current = client.get("/api/v1/auth/session-state").json()["sessionId"]
-    rows = client.get("/api/v1/auth/sessions?limit=100").json()["items"]
-    record = next(row for row in rows if row["sessionId"] == current)
-    assert record["isCurrent"] and record["active"] and "operations" in record["serviceIds"]
-    assert len(current) == 32
-    assert not {"id", "token", "rootHash", "accessToken", "appSession"} & record.keys()
-    login(client, "vy.viewer")
-    assert client.delete(f"/api/v1/auth/sessions/{current}", headers=ORIGIN).status_code == 404
-
-
-def test_idle_session_checks_do_not_keep_it_alive(client, monkeypatch):
-    import src.modules.sessions.service as sessions
-
-    login(client)
-    state = client.get("/api/v1/auth/session-state").json()
-    assert (
-        client.get("/api/v1/auth/session-state").json()["idleExpiresAt"] == state["idleExpiresAt"]
-    )
-    now = sessions.time.time()
-    monkeypatch.setattr(sessions.time, "time", lambda: now + 31 * 60)
-    assert client.get("/api/v1/auth/session-state").status_code == 401
-
-
-def test_wrong_pkce_does_not_consume_code_and_signed_out_launch_returns_to_hub(client):
+def test_wrong_pkce_does_not_consume_code_and_signed_out_launch_goes_to_sign_in(client):
     verifier, state = secrets.token_urlsafe(48), secrets.token_urlsafe(32)
     response = client.get(
         "/api/v1/auth/launch/hrm-test",
@@ -159,19 +137,8 @@ def test_wrong_pkce_does_not_consume_code_and_signed_out_launch_returns_to_hub(c
         "http://localhost:3000/access?returnTo="
     )
     login(client)
-    assert (
-        client.put(
-            "/api/v1/access/services/hrm-pkce",
-            headers=ORIGIN,
-            json={"name": "PKCE", "launchUrl": "https://linked.example.test"},
-        ).status_code
-        == 200
-    )
-    client.put(
-        "/api/v1/access/services/hrm-pkce/members/demo.admin",
-        headers=ORIGIN,
-        json={"role": "analyst"},
-    )
+    register_service("hrm-pkce")
+    set_member("hrm-pkce", "demo.admin", "analyst")
     response = client.get(
         "/api/v1/auth/launch/hrm-pkce",
         params={"challenge": pkce_challenge(verifier), "state": state},
@@ -184,76 +151,37 @@ def test_wrong_pkce_does_not_consume_code_and_signed_out_launch_returns_to_hub(c
     assert client.post("/api/v1/auth/launch-code-exchanges", json=body).status_code == 200
 
 
-def launch_and_exchange(client: TestClient, service_id: str) -> dict:
-    verifier = secrets.token_urlsafe(48)
-    response = client.get(
-        f"/api/v1/auth/launch/{service_id}",
-        params={"challenge": pkce_challenge(verifier), "state": secrets.token_urlsafe(32)},
-        follow_redirects=False,
-    )
-    assert response.status_code == 303, response.text
-    code = parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
-    ticket = {"code": code, "verifier": verifier, "serviceId": service_id}
-    exchanged = client.post("/api/v1/auth/launch-code-exchanges", json=ticket)
-    assert exchanged.status_code == 200, exchanged.text
-    body: dict = exchanged.json()
-    return body
-
-
 def test_default_role_admits_accounts_without_membership_and_names_them(client):
     login(client)
-    service = {
-        "name": "Portal",
-        "launchUrl": "https://portal.example.test",
-        "defaultRole": "viewer",
-    }
-    saved = client.put("/api/v1/access/services/portal-test", headers=ORIGIN, json=service)
-    assert saved.status_code == 200 and saved.json()["defaultRole"] == "viewer"
-    body = launch_and_exchange(client, "portal-test")
+    register_service("portal-test", "https://portal.example.test", default_role="viewer")
+    body = launch_and_exchange(client, "portal-test", "https://portal.example.test")
     identity = body["identity"]
     assert identity["role"] == "viewer"
     assert identity["displayName"] == "Demo Administrator" and "email" in identity
     assert identity["platformAdmin"] is True
-    headers = {"Authorization": f"Bearer {body['appSession']}"}
-    assert client.get("/api/v1/auth/linked-sessions/portal-test", headers=headers).json()[
-        "role"
-    ] == "viewer"
-
-    service["defaultRole"] = None
-    client.put("/api/v1/access/services/portal-test", headers=ORIGIN, json=service)
-    revoked = client.get("/api/v1/auth/linked-sessions/portal-test", headers=headers)
-    assert revoked.status_code == 403
+    headers = bearer(body["appSession"])
+    assert (
+        client.get("/api/v1/auth/linked-sessions/portal-test", headers=headers).json()["role"]
+        == "viewer"
+    )
+    register_service("portal-test", "https://portal.example.test", default_role=None)
+    assert (
+        client.get("/api/v1/auth/linked-sessions/portal-test", headers=headers).status_code == 403
+    )
 
 
 def test_membership_role_wins_over_default_role(client):
     login(client)
-    client.put(
-        "/api/v1/access/services/portal-admin-test",
-        headers=ORIGIN,
-        json={
-            "name": "Portal",
-            "launchUrl": "https://portal.example.test",
-            "defaultRole": "viewer",
-        },
-    )
-    granted = client.put(
-        "/api/v1/access/services/portal-admin-test/members/demo.admin",
-        headers=ORIGIN,
-        json={"role": "service_admin"},
-    )
-    assert granted.status_code == 200
-    assert launch_and_exchange(client, "portal-admin-test")["identity"]["role"] == "service_admin"
-
-
-def test_saving_a_service_without_default_role_keeps_it(client):
-    login(client)
-    body = {"name": "Portal", "launchUrl": "https://portal.example.test", "defaultRole": "viewer"}
-    client.put("/api/v1/access/services/portal-keep", headers=ORIGIN, json=body)
-    body.pop("defaultRole")
-    saved = client.put("/api/v1/access/services/portal-keep", headers=ORIGIN, json=body)
-    assert saved.status_code == 200 and saved.json()["defaultRole"] == "viewer"
+    register_service("portal-admin-test", "https://portal.example.test", default_role="viewer")
+    set_member("portal-admin-test", "demo.admin", "service_admin")
+    identity = launch_and_exchange(client, "portal-admin-test", "https://portal.example.test")[
+        "identity"
+    ]
+    assert identity["role"] == "service_admin"
 
 
 def test_an_app_served_below_a_path_gets_its_code_under_that_path(client):
     login(client)
-    linked(client, "hrm-path", "https://linked.example.test/hrm/", "/hrm/api/auth/shared/callback")
+    register_service("hrm-path", "https://linked.example.test/hrm/")
+    set_member("hrm-path", "demo.admin", "analyst")
+    launch_and_exchange(client, "hrm-path", "https://linked.example.test/hrm")

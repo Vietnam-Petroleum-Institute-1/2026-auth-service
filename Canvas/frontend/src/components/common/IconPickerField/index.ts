@@ -1,1 +1,0 @@
-export { IconPickerField } from './IconPickerField';

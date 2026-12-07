@@ -44,10 +44,7 @@ Thumbs.db
 # .continue/rules/
 # .github/copilot-instructions.md
 
-# AI Analytics Canvas demo — generated runtime data (seed scripts stay tracked)
+# Generated runtime data
 backend/data/*.sqlite
 backend/data/*.tmp
 backend/logs/
-frontend/test-results/
-frontend/playwright-report/
-artifacts/playwright/raw/

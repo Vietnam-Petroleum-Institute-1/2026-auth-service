@@ -5,7 +5,7 @@ from starlette.requests import Request
 from src.core.config import BACKEND_ROOT, Settings, get_settings
 from src.core.exceptions import ForbiddenError
 from src.modules.access.dependencies import require_origin
-from src.modules.access.schemas import ServiceInput, ServiceResponse
+from src.modules.access.schemas import ServiceInput
 from src.modules.federation.service import callback_url
 
 
@@ -52,14 +52,6 @@ def test_production_rejects_local_http_including_shorthand(monkeypatch):
     for address in ("http://localhost:3410", "localhost:3410", "127.0.0.1:3410"):
         with pytest.raises(ValidationError, match="only available in development"):
             ServiceInput(name="HRM", launch_url=address)
-
-
-def test_production_still_lists_a_service_registered_for_local_development(monkeypatch):
-    monkeypatch.setattr(get_settings(), "environment", "production")
-    service = ServiceResponse(
-        service_id="vpinsights-local", name="VPInsights", launch_url="http://localhost:3000"
-    )
-    assert service.launch_url == "http://localhost:3000"
 
 
 def test_backend_environment_file_does_not_depend_on_launch_directory(monkeypatch, tmp_path):

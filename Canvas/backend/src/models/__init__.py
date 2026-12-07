@@ -1,3 +1,5 @@
+# AgentRunModel, CanvasDocumentModel and DocumentGrantModel belonged to the removed canvas UI;
+# their tables are kept so it can be rebuilt on the same data.
 from src.models.access import (
     AccessAuditModel,
     DocumentGrantModel,

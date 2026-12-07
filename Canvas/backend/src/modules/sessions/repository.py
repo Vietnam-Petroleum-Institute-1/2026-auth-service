@@ -1,4 +1,4 @@
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.access import AccessAuditModel, SessionAppModel, SessionModel
@@ -54,26 +54,6 @@ class SessionRepository:
         await self._session.commit()
         return bool(changed)
 
-    async def revoke_all(self, user_id: str, provider: str, now: float) -> int:
-        result = await self._session.scalars(
-            update(SessionModel)
-            .where(
-                SessionModel.user_id == user_id,
-                SessionModel.auth_provider == provider,
-                SessionModel.revoked_at.is_(None),
-            )
-            .values(revoked_at=now, revocation_reason="logout_all")
-            .returning(SessionModel.public_id)
-        )
-        count = len(list(result))
-        self._session.add(
-            AccessAuditModel(
-                actor_id=user_id, action="session.all_revoked", resource=user_id, value=str(count)
-            )
-        )
-        await self._session.commit()
-        return count
-
     async def touch_service(self, model: SessionModel, service_id: str, now: float) -> None:
         from sqlalchemy.dialects.sqlite import insert
 
@@ -102,37 +82,3 @@ class SessionRepository:
             .values(last_seen_at=now)
         )
         await self._session.commit()
-
-    async def touch_root(self, model: SessionModel, now: float) -> None:
-        if now - model.last_seen_at < 60:
-            return
-        await self._session.execute(
-            update(SessionModel)
-            .where(SessionModel.id == model.id, SessionModel.revoked_at.is_(None))
-            .values(last_seen_at=now)
-        )
-        await self._session.commit()
-
-    async def list_for_user(
-        self, user_id: str, provider: str, limit: int, offset: int
-    ) -> tuple[list[SessionModel], int, dict[str, list[str]]]:
-        base = select(SessionModel).where(
-            SessionModel.user_id == user_id, SessionModel.auth_provider == provider
-        )
-        total = await self._session.scalar(select(func.count()).select_from(base.subquery()))
-        rows = list(
-            await self._session.scalars(
-                base.order_by(SessionModel.created_at.desc(), SessionModel.public_id)
-                .limit(limit)
-                .offset(offset)
-            )
-        )
-        links = await self._session.scalars(
-            select(SessionAppModel)
-            .where(SessionAppModel.session_id.in_([row.public_id for row in rows]))
-            .order_by(SessionAppModel.service_id)
-        )
-        apps: dict[str, list[str]] = {}
-        for link in links:
-            apps.setdefault(link.session_id, []).append(link.service_id)
-        return rows, int(total or 0), apps

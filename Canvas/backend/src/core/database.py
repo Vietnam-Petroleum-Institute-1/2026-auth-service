@@ -1,8 +1,4 @@
-"""Async SQLAlchemy engine for the Canvas application database (canvas documents, agent runs).
-
-The per-app analytics databases are NOT opened here — they are read-only and resolved from the
-app registry inside `modules/query/repository.py`.
-"""
+"""Async SQLAlchemy engine for the auth database (identities, services, sessions)."""
 
 from collections.abc import AsyncGenerator
 

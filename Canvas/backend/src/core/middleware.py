@@ -1,4 +1,4 @@
-"""CORS, request-ID and a small in-memory rate limiter for the agent endpoint."""
+"""CORS, request-ID and a small in-memory rate limiter for the public sign-in endpoints."""
 
 import re
 import time
@@ -15,7 +15,6 @@ from src.core.config import get_settings
 from src.core.logging import logger
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
-_RATE_LIMITED_PREFIX = "/api/v1/agent-runs"
 _hits: dict[str, deque[float]] = defaultdict(deque)
 
 
@@ -54,27 +53,18 @@ async def _rate_limit_middleware(
 ) -> Response:
     public_path = request.url.path.startswith("/api/v1/auth/launch") or request.url.path in {
         "/health",
-        "/api/v1/apps",
-        "/api/v1/mock-users",
-        "/api/v1/context-tokens",
         "/api/v1/auth/config",
         "/api/v1/auth/login",
         "/api/v1/auth/callback",
         "/api/v1/auth/demo-session",
     }
-    agent_request = request.method == "POST" and request.url.path.startswith(_RATE_LIMITED_PREFIX)
-    if request.method != "OPTIONS" and (agent_request or public_path):
-        limit = (
-            get_settings().agent_rate_limit_per_minute
-            if agent_request
-            else get_settings().public_rate_limit_per_minute
-        )
+    if request.method != "OPTIONS" and public_path:
         client = request.client.host if request.client else "unknown"
         now = time.monotonic()
-        window = _hits[f"{'agent' if agent_request else 'public'}:{client}"]
+        window = _hits[f"public:{client}"]
         while window and now - window[0] > 60:
             window.popleft()
-        if len(window) >= limit:
+        if len(window) >= get_settings().public_rate_limit_per_minute:
             logger.warning("rate_limit.exceeded", path=request.url.path)
             return JSONResponse(
                 status_code=429,
@@ -82,7 +72,7 @@ async def _rate_limit_middleware(
                     "type": "https://httpstatuses.com/429",
                     "title": "Too Many Requests",
                     "status": 429,
-                    "detail": "Too many analysis requests. Please wait a moment.",
+                    "detail": "Too many requests. Please wait a moment.",
                     "instance": request.url.path,
                 },
             )

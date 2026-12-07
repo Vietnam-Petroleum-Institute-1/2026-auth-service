@@ -22,15 +22,8 @@ class Settings(BaseSettings):
     database_url: str | None = None
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
+    # Signs the short-lived Microsoft sign-in state cookie.
     jwt_secret_key: str = "dev-only-change-me"
-    jwt_algorithm: str = "HS256"
-    jwt_access_expire_minutes: int = 15
-
-    planner_provider: str = "mock"
-    query_max_rows: int = 1000
-    query_timeout_ms: int = 2000
-    query_max_range_days: int = 1830
-    agent_rate_limit_per_minute: int = 120
     public_rate_limit_per_minute: int = 300
 
     auth_mode: Literal["demo", "entra"] = "demo"

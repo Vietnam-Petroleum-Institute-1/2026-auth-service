@@ -6,10 +6,9 @@ from uuid import uuid4
 
 from src.core.config import get_settings
 from src.core.exceptions import NotFoundError, UnauthorizedError
-from src.core.schemas import Page
 from src.models.access import SessionModel
 from src.modules.sessions.repository import SessionRepository
-from src.modules.sessions.schemas import SessionResponse, SessionState
+from src.modules.sessions.schemas import SessionState
 
 
 def session_provider_key() -> str:
@@ -95,10 +94,6 @@ class SessionService:
         model = await self.require(hashed)
         await self._repository.touch_service(model, service_id, time.time())
 
-    async def touch_activity(self, raw: str) -> None:
-        model = await self.require(session_hash(raw))
-        await self._repository.touch_root(model, time.time())
-
     def describe_state(self, model: SessionModel) -> SessionState:
         return SessionState(
             session_id=model.public_id,
@@ -107,37 +102,8 @@ class SessionService:
             idle_expires_at=datetime.fromtimestamp(self.idle_expiry(model), UTC),
         )
 
-    async def state(self, raw: str) -> SessionState:
-        return self.describe_state(await self.require(session_hash(raw)))
-
-    async def list_sessions(
-        self, user_id: str, raw: str, limit: int, offset: int
-    ) -> Page[SessionResponse]:
-        rows, total, apps = await self._repository.list_for_user(
-            user_id, session_provider_key(), limit, offset
-        )
-        current = session_hash(raw)
-        items = [
-            SessionResponse(
-                **self.describe_state(row).model_dump(),
-                created_at=datetime.fromtimestamp(row.created_at, UTC),
-                last_seen_at=datetime.fromtimestamp(row.last_seen_at, UTC),
-                client_label=row.client_label,
-                is_current=row.id == current,
-                active=self.is_active(row),
-                revoked_at=datetime.fromtimestamp(row.revoked_at, UTC) if row.revoked_at else None,
-                revocation_reason=row.revocation_reason,
-                service_ids=apps.get(row.public_id, []),
-            )
-            for row in rows
-        ]
-        return Page(items=items, total=total, limit=limit, offset=offset)
-
     async def revoke(self, user_id: str, public_id: str) -> None:
         model = await self._repository.get_public(public_id, user_id, session_provider_key())
         if model is None:
             raise NotFoundError("Session not found.", "SESSION_NOT_FOUND")
         await self._repository.revoke(model.id, user_id, time.time(), "user_revoked")
-
-    async def revoke_all(self, user_id: str) -> None:
-        await self._repository.revoke_all(user_id, session_provider_key(), time.time())

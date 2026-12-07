@@ -1,119 +1,75 @@
-# AI Analytics Canvas
+# VPI Auth Service
 
-Ứng dụng phân tích dữ liệu gồm backend FastAPI và frontend Next.js. Hai ngữ cảnh mẫu
-Operations/Sales sử dụng dữ liệu SQLite giả lập. Planner hiện chạy bằng luật (`mock`),
-không cần API key AI. Có đăng nhập demo, tích hợp Microsoft Entra, phân quyền service/document
-và quản lý phiên đăng nhập.
+Dịch vụ đăng nhập dùng chung cho các ứng dụng web của VPI: một lần đăng nhập Microsoft Entra, một phiên
+chung cho mọi app liên kết (VPInsights, HRM…). Gồm backend FastAPI và một trang đăng nhập Next.js;
+không còn giao diện nào khác.
 
-README này hướng dẫn chạy **phiên bản code hiện tại**. HRM và bộ tài liệu thiết kế nâng cấp
-auth chưa nằm trong commit này; các tính năng dự kiến trong kế hoạch chưa được coi là đã có.
+- Trang đăng nhập: `/access` (trên máy chủ: https://dlcns.vn/auth/access). Người đã đăng nhập được chuyển
+  thẳng về app đang chờ, hoặc về cổng ứng dụng ở gốc tên miền.
+- Backend: đăng nhập Microsoft, phiên chung, cấp phiên cho app liên kết, đồng bộ danh bạ từ HRM.
+- App liên kết và quyền vào app được đăng ký bằng script trên máy chủ (mục 5).
 
 ## Yêu cầu
 
 - Python 3.12 trở lên.
 - Node.js 22 hoặc 24 và pnpm. Nếu chưa có pnpm: `npm install -g pnpm`.
-- Internet khi cài dependencies. Chế độ demo không cần tài khoản Azure, Docker hoặc dịch vụ AI.
+- Chế độ demo (`AUTH_MODE=demo`) chạy được trên máy lập trình viên mà không cần tài khoản Azure.
 
-Các lệnh dưới đây dùng **PowerShell trên Windows**, bắt đầu từ thư mục repo sau khi clone.
-Backend và frontend chạy trong hai terminal riêng. Dùng thống nhất hostname `localhost`.
+Các lệnh dưới đây chạy từ thư mục repo. Backend và frontend chạy trong hai terminal riêng.
 
 ## 1. Cài backend
 
-```powershell
+```bash
 cd Canvas/backend
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
+.venv/bin/python -m pip install -r requirements.txt
+cp -n .env.example .env
 ```
 
-Mở `Canvas/backend/.env`, chọn cấu hình local:
+Điền `JWT_SECRET_KEY` trong `.env` bằng một chuỗi ngẫu nhiên:
 
-```dotenv
-ENVIRONMENT=development
-AUTH_MODE=demo
-DATA_DIR=./data
-LOG_DIR=./logs
-DATABASE_URL=
-FRONTEND_URL=http://localhost:3000
-CORS_ORIGINS=http://localhost:3000
-SESSION_HOURS=8
-SESSION_IDLE_MINUTES=30
+```bash
+.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Tạo chuỗi ngẫu nhiên rồi điền vào `JWT_SECRET_KEY` trong `.env`:
+Tạo hoặc nâng cấp schema (sao lưu DB đang dùng trước khi nâng cấp):
 
-```powershell
-.venv/Scripts/python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+```bash
+.venv/bin/python -m alembic upgrade head
 ```
-
-Chỉ trên **bản clone mới**, tạo hai database dữ liệu mẫu rồi tạo schema ứng dụng:
-
-```powershell
-.venv/Scripts/python.exe scripts/seed_demo_data.py
-.venv/Scripts/python.exe -m alembic upgrade head
-```
-
-Seed xây lại hai database mẫu Operations/Sales; không chạy lại để xử lý lỗi đăng nhập.
-Với DB đã sử dụng, sao lưu trước khi nâng cấp schema, không xóa hoặc reset DB.
 
 ## 2. Cài frontend
 
-Trong terminal thứ hai, bắt đầu từ thư mục repo:
-
-```powershell
+```bash
 cd Canvas/frontend
-if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+cp -n .env.example .env.local
 pnpm install --frozen-lockfile
 ```
 
-Kiểm tra `Canvas/frontend/.env.local`:
+`NEXT_PUBLIC_API_URL` trỏ tới backend (mặc định `http://localhost:8000`). Frontend chỉ chứa địa chỉ công
+khai; client secret Microsoft và khoá ký nằm ở backend.
 
-```dotenv
-NEXT_PUBLIC_API_URL=http://localhost:8000
-NEXT_PUBLIC_ALLOWED_HOST_ORIGINS=http://localhost:3000
+## 3. Chạy trên máy lập trình viên
+
+```bash
+cd Canvas/backend && .venv/bin/python -m uvicorn src.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Frontend chỉ chứa địa chỉ công khai. Client secret Microsoft và khóa ký nằm ở backend.
-
-## 3. Chạy app
-
-Terminal backend, tại `Canvas/backend`:
-
-```powershell
-.venv/Scripts/python.exe -m uvicorn src.main:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-Terminal frontend, tại `Canvas/frontend`:
-
-```powershell
-pnpm dev
+```bash
+cd Canvas/frontend && pnpm dev
 ```
 
 | Địa chỉ | Sử dụng |
 |---|---|
-| http://localhost:3000 | Trang chủ và trạng thái API |
-| http://localhost:3000/access | Đăng nhập, quản lý quyền và Sessions |
-| http://localhost:3000/canvas?app=operations | Canvas Operations |
-| http://localhost:3000/canvas?app=sales | Canvas Sales |
+| http://localhost:3000/access | Trang đăng nhập |
 | http://localhost:8000/health | Kiểm tra backend |
 | http://localhost:8000/docs | Swagger API |
 
-Đăng nhập demo tại `/access` trước khi mở Canvas. Chọn vai trò admin để thử quản trị hoặc
-viewer để thử quyền chỉ đọc. Tham số `?user=` trên URL không tạo phiên đăng nhập.
+Ở chế độ demo, nút "Đăng nhập tài khoản" đăng nhập bằng tài khoản thử `demo.admin`.
 
-Trong Canvas, nhấp chuột phải → **Ask AI here…**, thử:
+## 4. Đăng nhập Microsoft
 
-```text
-Show actual and plan production by month for Site A in 2026
-Add a KPI showing total actual production
-```
-
-Bấm **Save canvas**, tải lại trang để kiểm tra lưu dữ liệu. Dừng app bằng `Ctrl+C` trong
-từng terminal. Các lần chạy sau chỉ cần khởi động hai server, không seed lại.
-
-## 4. Đăng nhập Microsoft thay cho demo
-
-Backend hiện đọc các key sau từ `Canvas/backend/.env`:
+Backend đọc các key sau từ `Canvas/backend/.env`:
 
 ```dotenv
 AUTH_MODE=entra
@@ -125,104 +81,96 @@ FRONTEND_URL=http://localhost:3000
 PLATFORM_ADMIN_OIDS=<user-object-id>
 ```
 
-Cần app registration đúng tenant, Web redirect URI trùng `ENTRA_REDIRECT_URI` và client
-secret còn hạn. `PLATFORM_ADMIN_OIDS` dùng Object ID của user, không dùng email; nhiều ID
-ngăn cách bằng dấu phẩy. Giữ `JWT_SECRET_KEY` ngẫu nhiên ít nhất 32 ký tự. Khởi động lại
-backend sau khi sửa cấu hình và kiểm tra bằng:
+Cần app registration đúng tenant, Web redirect URI trùng `ENTRA_REDIRECT_URI` và client secret còn hạn.
+`PLATFORM_ADMIN_OIDS` dùng Object ID của user, không dùng email; nhiều ID ngăn cách bằng dấu phẩy. Giữ
+`JWT_SECRET_KEY` ngẫu nhiên ít nhất 32 ký tự. Kiểm tra cấu hình:
 
-```powershell
-.venv/Scripts/python.exe scripts/check_entra_config.py
+```bash
+.venv/bin/python scripts/check_entra_config.py
 ```
 
-Khi giao diện chạy dưới một đường dẫn con (ví dụ `https://dlcns.vn/auth`), đặt
-`NEXT_PUBLIC_BASE_PATH=/auth` trong `Canvas/frontend/.env.local` rồi build lại frontend, và đặt
-`FRONTEND_URL=https://dlcns.vn/auth`. `CORS_ORIGINS` chỉ ghi origin (`https://dlcns.vn`). Nếu proxy
-phục vụ callback ở đường dẫn khác (ví dụ `/api/auth/callback`), đặt `ENTRA_REDIRECT_URI` đúng địa chỉ
-đó; cookie trạng thái đăng nhập tự theo thư mục của callback.
+Khi trang đăng nhập chạy dưới một đường dẫn con (ví dụ `https://dlcns.vn/auth`): đặt
+`NEXT_PUBLIC_BASE_PATH=/auth` trong `Canvas/frontend/.env.local` rồi build lại frontend, đặt
+`FRONTEND_URL=https://dlcns.vn/auth`, và `CORS_ORIGINS` chỉ ghi origin (`https://dlcns.vn`). Nếu proxy phục vụ
+callback ở đường dẫn khác (ví dụ `/api/auth/callback`), đặt `ENTRA_REDIRECT_URI` đúng địa chỉ đó.
 
-Demo không kiểm chứng tenant, MFA hoặc consent thật. Cấu hình triển khai ngoài local cần
-HTTPS, origin/callback đúng domain và `ENVIRONMENT` phù hợp; không dùng demo làm đăng nhập
-production. Chỉ đăng ký một URL service không tự bảo vệ backend của app con.
+Ngoài máy lập trình viên phải dùng HTTPS, `AUTH_MODE=entra` và `ENVIRONMENT` khác `development`.
+
+## 5. Người dùng và app liên kết
 
 ### Người dùng lấy từ HRM
 
-Đặt `REQUIRE_DIRECTORY_ACCOUNT=true` để chỉ tài khoản có trong HRM, đang bật và `access_status = ACTIVE`
-mới đăng nhập được. Danh sách được nhập một chiều, chỉ đọc từ CSDL HRM; lệnh chạy tại `Canvas/backend`
-trên máy có CSDL HRM:
+Với `REQUIRE_DIRECTORY_ACCOUNT=true`, chỉ tài khoản có trong HRM, đang bật và `access_status = ACTIVE` mới
+đăng nhập được. Danh bạ được chép một chiều, chỉ đọc từ CSDL HRM, chạy tại `Canvas/backend` trên máy có
+CSDL HRM:
 
 ```bash
-sudo -u postgres psql -d vpi_hr -At -v tenant=<tenant-id> -f scripts/hrm_directory_accounts.sql \
-  | .venv/bin/python scripts/import_directory_accounts.py
+.venv/bin/python scripts/sync_directory_from_hrm.py
 ```
 
-Lệnh in số tài khoản thêm, cập nhật và bị tắt, không in tên hay email. Tài khoản không còn trong HRM bị tắt
-và mất quyền đăng nhập ở lần nhập sau. Quyền quản trị nền tảng vẫn đặt bằng `PLATFORM_ADMIN_OIDS`.
+Script chỉ nhập khi danh bạ đổi và chỉ in số tài khoản thêm, cập nhật, bị tắt. Trên máy chủ nó chạy mỗi
+giờ bằng cron, và ngay khi HRM báo có thay đổi nhờ `scripts/hrm_directory_listener.py` (cần
+`HRM_DIRECTORY_LISTEN_URL`). Tài khoản không còn trong HRM bị tắt ở lần đồng bộ sau.
 
-### App liên kết dùng chung đăng nhập
+### App liên kết
 
-Mỗi app liên kết là một service. Service có `defaultRole` (ví dụ `viewer`) cho mọi tài khoản đang bật vào
-được mà không cần gán từng người; vai trò gán riêng cho một người vẫn được ưu tiên. Để trống `defaultRole`
-thì service chỉ dành cho người được gán. Phiên của app liên kết (`linked-sessions`) trả kèm `displayName`,
-`email`, `role` và `platformAdmin`.
-
-Tạo hoặc sửa service từ `Canvas/backend` trên máy chủ:
+Mỗi app liên kết là một service. `defaultRole` (ví dụ `viewer`) cho mọi tài khoản đang bật vào app mà không
+cần gán từng người. Tạo hoặc sửa service từ `Canvas/backend` trên máy chủ:
 
 ```bash
-.venv/bin/python scripts/register_service.py vpinsights "VPInsights" https://<tên miền app> --default-role viewer
+.venv/bin/python scripts/register_service.py vpinsights "VPInsights" https://dlcns.vn --default-role viewer
 ```
 
-Sau khi đăng nhập, auth-service trả người dùng về `<origin của launchUrl>/api/auth/shared/callback`, nên
-mỗi app cần một origin riêng. Bản chạy trên máy lập trình viên (`http://localhost:<cổng>`) chỉ được nhận
-khi thêm `--allow-local`.
+Sau khi đăng nhập, auth-service trả người dùng về `<launchUrl>/api/auth/shared/callback`, giữ cả đường dẫn
+của app: `https://dlcns.vn/hrm` nhận callback ở `https://dlcns.vn/hrm/api/auth/shared/callback`. Địa chỉ
+`http://localhost:<cổng>` chỉ được nhận khi thêm `--allow-local`.
 
-## 5. Database và phiên
+App liên kết gọi các API sau (JSON camelCase):
 
-| File trong `Canvas/backend/data/` | Nội dung |
+| API | Dùng để |
 |---|---|
-| `canvas_app.sqlite` | Canvas đã lưu, agent runs, identity, service, quyền và phiên |
-| `operations_demo.sqlite` | Dữ liệu phân tích Operations giả lập |
-| `sales_demo.sqlite` | Dữ liệu phân tích Sales giả lập |
+| `GET /api/v1/auth/launch/{service_id}?challenge=&state=` | Đưa trình duyệt đi đăng nhập (PKCE S256) |
+| `POST /api/v1/auth/launch-code-exchanges` | Đổi `code` lấy `appSession` và thông tin người dùng |
+| `GET /api/v1/auth/linked-sessions/{service_id}` | Kiểm tra phiên, header `Authorization: Bearer <appSession>` |
+| `POST /api/v1/auth/linked-sessions/{service_id}/logout` | Đăng xuất phiên chung ở mọi app |
 
-Schema ứng dụng do Alembic quản lý; các migration hiện có nằm trong
-`Canvas/backend/alembic/versions/`. Kiểm tra từ `Canvas/backend`:
+## 6. Database và phiên
 
-```powershell
-.venv/Scripts/python.exe -m alembic current
-.venv/Scripts/python.exe scripts/inspect_auth_db.py
+`Canvas/backend/data/canvas_app.sqlite` chứa identity, service, quyền vào app và phiên; schema do Alembic
+quản lý (`Canvas/backend/alembic/versions/`). Các bảng của giao diện canvas cũ (`canvas_document`,
+`agent_run`, `access_document_grant`) vẫn được giữ nguyên để dựng lại sau. Kiểm tra:
+
+```bash
+.venv/bin/python -m alembic current
+.venv/bin/python scripts/inspect_auth_db.py
 ```
 
-Phiên mặc định tối đa 8 giờ và hết hạn sau 30 phút không hoạt động. Logout/thu hồi phiên
-không xóa document hoặc dữ liệu đã lưu. SQLite, `.env`, log và dependencies local không
-được đưa vào commit; máy clone mới tự tạo DB theo bước cài đặt.
+Phiên tối đa 8 giờ và hết hạn sau 30 phút không hoạt động; app liên kết kiểm tra phiên được tính là hoạt
+động. SQLite, `.env`, log và dependencies local không được đưa vào commit.
 
-## 6. Kiểm tra code và xử lý lỗi
+## 7. Kiểm tra code
 
 Backend, tại `Canvas/backend` (tests dùng dữ liệu tạm):
 
-```powershell
-.venv/Scripts/python.exe -m ruff check src tests
-.venv/Scripts/python.exe -m mypy src
-.venv/Scripts/python.exe -m pytest --cov=src
+```bash
+.venv/bin/python -m ruff check src tests scripts
+.venv/bin/python -m mypy src
+.venv/bin/python -m pytest --cov=src
 ```
 
 Frontend, tại `Canvas/frontend`:
 
-```powershell
-pnpm exec tsc --noEmit
-pnpm exec eslint "src/**/*.{ts,tsx}"
+```bash
+pnpm run type-check
+pnpm run lint
 pnpm test
 pnpm build
 ```
 
 | Hiện tượng | Kiểm tra |
 |---|---|
-| API không kết nối được | Backend đang chạy, `/health` trả 200, API URL đúng cổng |
-| Thiếu dữ liệu demo | Trên bản clone mới, chạy seed rồi khởi động lại backend |
-| Thiếu bảng DB | Kiểm tra đúng thư mục backend và chạy `alembic upgrade head` sau backup |
-| Không có quyền | Đăng nhập tại `/access`, kiểm tra membership/document grant và vai trò |
-| Microsoft login lỗi | Chạy preflight; đối chiếu tenant/client/callback/secret và Object ID admin |
-| Đổi cấu hình chưa có hiệu lực | Khởi động lại server tương ứng; build lại FE nếu dùng `pnpm start` |
-| Cổng đã được dùng | Dừng đúng server cũ hoặc đổi cổng cùng API URL, CORS và callback liên quan |
-
-`pnpm build` rồi `pnpm start` là cách chạy frontend đã build; không thay thế việc cấu hình
-triển khai HTTPS, auth và database cho môi trường thật.
+| Trang đăng nhập báo chưa kết nối được | Backend đang chạy, `/health` trả 200, `NEXT_PUBLIC_API_URL` đúng |
+| "Tài khoản chưa được cấp quyền truy cập" | Tài khoản có trong HRM và đã được đồng bộ (mục 5) |
+| App liên kết báo không có quyền | Service đang bật, có `defaultRole` hoặc người dùng đã được gán vai trò |
+| Microsoft login lỗi | Chạy `check_entra_config.py`; đối chiếu tenant, client, callback, secret |
+| Đổi cấu hình chưa có hiệu lực | Khởi động lại server; build lại frontend nếu dùng `pnpm start` |

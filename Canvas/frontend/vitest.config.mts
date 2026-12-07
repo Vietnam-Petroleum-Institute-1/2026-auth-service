@@ -12,7 +12,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
-    // ._* are macOS AppleDouble files shipped by the template; tests/e2e is Playwright's.
-    exclude: [...configDefaults.exclude, '**/._*', 'tests/e2e/**'],
+    // ._* are macOS AppleDouble files written by the exFAT drive the repository lives on.
+    exclude: [...configDefaults.exclude, '**/._*'],
   },
 });

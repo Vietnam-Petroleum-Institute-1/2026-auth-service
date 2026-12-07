@@ -4,3 +4,6 @@ const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 export function withBasePath(path: string): string {
   return `${BASE_PATH}${path}`;
 }
+
+// At the site root this app is the root itself, so there is no separate portal to send people to.
+export const isServedUnderPath = BASE_PATH !== '';

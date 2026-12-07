@@ -1,112 +1,47 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { apiFetch, setAccessToken, setTokenRefresher, resetAuthentication } from './api.client';
+import { ApiError, apiFetch } from './api.client';
 
 afterEach(() => {
-  setAccessToken(null);
-  setTokenRefresher(null);
   vi.unstubAllGlobals();
 });
 
-describe('authenticated API requests', () => {
-  it('discards an old response after logout or switching identity', async () => {
-    let finish: (response: Response) => void = () => undefined;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(
-        () =>
-          new Promise<Response>((resolve) => {
-            finish = resolve;
-          }),
-      ),
+describe('apiFetch', () => {
+  it('sends the session cookie and returns the JSON body', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ userId: 'u1' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(apiFetch('/api/v1/auth/me')).resolves.toEqual({ userId: 'u1' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8000/api/v1/auth/me',
+      expect.objectContaining({ credentials: 'include' }),
     );
-    const pending = apiFetch('/api/v1/canvases');
-    resetAuthentication();
-    finish(new Response(JSON.stringify({ private: 'old session' }), { status: 200 }));
-    await expect(pending).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
   });
-  it('returns actionable field errors for an invalid service address', async () => {
+
+  it('turns a problem response into an ApiError with its status and code', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            detail: 'Request body does not match the expected schema.',
-            code: 'SCHEMA_VALIDATION',
-            errors: [{ loc: 'body.launchUrl', msg: 'Value error, Use an HTTPS address.' }],
-          }),
-          { status: 422 },
-        ),
+        new Response(JSON.stringify({ detail: 'Sign in.', code: 'SESSION_REQUIRED' }), {
+          status: 401,
+        }),
       ),
     );
-    await expect(apiFetch('/api/v1/access/services/hrm')).rejects.toMatchObject({
-      status: 422,
-      message: 'Use an HTTPS address.',
-      fieldErrors: { launchUrl: 'Use an HTTPS address.' },
-    });
-  });
-  it('does not restore a token from a refresh that finishes after the session changes', async () => {
-    let finish: (token: string) => void = () => undefined;
-    const refresh = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));
-    const fetcher = vi.fn()
-      .mockResolvedValueOnce(new Response('{}', { status: 401 }))
-      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
-    vi.stubGlobal('fetch', fetcher);
-    setTokenRefresher(refresh);
-    const pending = apiFetch('/api/v1/canvases');
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    resetAuthentication();
-    finish('old-context');
-    await expect(pending).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
-    await apiFetch('/api/v1/auth/session-state');
-    expect(fetcher.mock.calls.at(-1)?.[1].headers).not.toHaveProperty('Authorization');
-  });
-  it('sends protected session cookies and keeps the context token in the header', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
-    vi.stubGlobal('fetch', fetcher);
-    setAccessToken('context-token');
-    await apiFetch('/api/v1/canvases');
-    expect(fetcher).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        credentials: 'include',
-        headers: expect.objectContaining({ Authorization: 'Bearer context-token' }),
-      }),
-    );
+    const failure = apiFetch('/api/v1/auth/me');
+    await expect(failure).rejects.toBeInstanceOf(ApiError);
+    await expect(failure).rejects.toMatchObject({ status: 401, code: 'SESSION_REQUIRED' });
   });
 
-  it('does not recursively refresh when the identity session has expired', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ detail: 'Sign in again.' }), { status: 401 }),
-        ),
-    );
-    const refresh = vi.fn();
-    setTokenRefresher(refresh);
-    await expect(apiFetch('/api/v1/auth/context-tokens')).rejects.toMatchObject({ status: 401 });
-    expect(refresh).not.toHaveBeenCalled();
+  it('keeps the status when a proxy answers with a non-JSON error page', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { status: 502 })));
+    await expect(apiFetch('/api/v1/auth/me')).rejects.toMatchObject({ status: 502 });
   });
 
-  it('refreshes a context token once and retries using the new token', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(new Response('{}', { status: 401 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-    vi.stubGlobal('fetch', fetcher);
-    const refresh = vi.fn().mockResolvedValue('new-context');
-    setTokenRefresher(refresh);
-    await expect(apiFetch('/api/v1/canvases')).resolves.toEqual({ items: [] });
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(fetcher).toHaveBeenLastCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: 'Bearer new-context' }),
-      }),
-    );
+  it('returns nothing for 204 responses', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await expect(
+      apiFetch('/api/v1/auth/demo-session', { method: 'POST' }),
+    ).resolves.toBeUndefined();
   });
 });

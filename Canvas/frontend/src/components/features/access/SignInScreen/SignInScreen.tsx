@@ -2,6 +2,7 @@ import { withBasePath } from '@/utils/base-path';
 
 const ERROR_MESSAGES: Record<string, string> = {
   account: 'Tài khoản chưa được cấp quyền truy cập.',
+  unavailable: 'Chưa kết nối được dịch vụ đăng nhập. Vui lòng thử lại sau ít phút.',
 };
 const FALLBACK_ERROR = 'Đăng nhập chưa hoàn tất. Vui lòng thử lại.';
 

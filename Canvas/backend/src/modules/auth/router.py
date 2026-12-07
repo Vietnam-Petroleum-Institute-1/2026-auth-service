@@ -4,10 +4,9 @@ from fastapi.responses import RedirectResponse
 from src.core.config import get_settings
 from src.models.access import IdentityModel
 from src.modules.access.dependencies import get_access_service, get_identity, require_origin
-from src.modules.access.schemas import AuthConfig, ContextRequest, DemoLogin, IdentityResponse
+from src.modules.access.schemas import AuthConfig, DemoLogin, IdentityResponse
 from src.modules.access.service import AccessService
 from src.modules.auth.service import MicrosoftAuthService, session_response
-from src.modules.context.schemas import ContextTokenResponse
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
@@ -72,20 +71,3 @@ async def logout(request: Request, access: AccessService = Depends(get_access_se
     response.delete_cookie("canvas_session", path="/api/v1")
     response.headers["Cache-Control"] = "no-store"
     return response
-
-
-@router.post(
-    "/context-tokens",
-    response_model=ContextTokenResponse,
-    status_code=201,
-    dependencies=[Depends(require_origin)],
-)
-async def context_token(
-    body: ContextRequest,
-    request: Request,
-    response: Response,
-    user: IdentityModel = Depends(get_identity),
-    access: AccessService = Depends(get_access_service),
-) -> ContextTokenResponse:
-    response.headers["Cache-Control"] = "no-store"
-    return await access.context_token(user, body.app_id, request.cookies.get("canvas_session", ""))
